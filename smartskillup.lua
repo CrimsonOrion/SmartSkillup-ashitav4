@@ -643,16 +643,32 @@ function decide_to_rest(source, give_countdown, override)
 	source = source or 'UNDEFINED'
 	logger(chat_colors.purple, '[DECIDE TO REST] Source: ' .. source, true)
 
-	-- RETURN: POTENTIALLY VALID MOB
+	-- ENGAGED & MP NEEDED: DISENGAGE TO REST, REMEMBERING THE MOB TO RE-ENGAGE ONCE MP IS FULL
+	-- (process_status_change continues this once the disengage lands, and re-engages after the rest)
 	if me.status == 'Engaged' then
-		return logger(chat_colors.yellow, '[MP NEEDED] Cannot rest while engaged.')
+		if not decision.out_of_mp and me.mpp > 30 then
+			return logger(chat_colors.purple, '[PROCESS RESTING] CANCEL: MP Needed flag is false and player MPP above 30.', true)
+		end
+		local ok, mob = pcall(targets.get_t)
+		mob = ok and is_mob(mob) and mob or nil
+		me.reengage = mob and {index = mob.TargetIndex, server_id = mob.ServerId, name = mob.Name} or {}
+		logger(chat_colors.yellow, '[MP NEEDED] Disengaging to rest' .. (mob and '; will re-engage "' .. mob.Name .. '" when MP is full.' or '.'))
+		loop.issues = 0
+		auto_resting = true
+		end_timeout_and_decision(source)
+		util.input('/attack off')
+		return true
 	end
-	for _, option in ipairs({{'t', targets.get_t}, {'bt', targets.get_bt}}) do
-		local ok, mob = pcall(option[2])
-		mob = ok and mob or nil
-		if (option[1] == 't' and is_mob(mob) and mob.ClaimStatus == me.id and mob.HPPercent > 0)
-		or (option[1] == 'bt' and is_mob(mob) and mob.HPPercent > 0 and distance(mob) < 20) then
-			return logger(chat_colors.yellow, '[MP NEEDED] Cannot rest due to valid target "' .. mob.Name .. '".')
+
+	-- RETURN: POTENTIALLY VALID MOB (skipped when we disengaged on purpose to rest)
+	if not me.reengage then
+		for _, option in ipairs({{'t', targets.get_t}, {'bt', targets.get_bt}}) do
+			local ok, mob = pcall(option[2])
+			mob = ok and mob or nil
+			if (option[1] == 't' and is_mob(mob) and mob.ClaimStatus == me.id and mob.HPPercent > 0)
+			or (option[1] == 'bt' and is_mob(mob) and mob.HPPercent > 0 and distance(mob) < 20) then
+				return logger(chat_colors.yellow, '[MP NEEDED] Cannot rest due to valid target "' .. mob.Name .. '".')
+			end
 		end
 	end
 	-- RETURN: MP NOT NEEDED
@@ -680,6 +696,20 @@ end
 -------------------------------------------------------------------------------------------------------------------
 -- The processors for the various (polled) events and packets being monitored
 -------------------------------------------------------------------------------------------------------------------
+-- Re-engage the mob we disengaged from to rest, if it's still alive. Engaging then resumes the loop as usual.
+function reengage()
+	local r = me.reengage
+	me.reengage = nil
+	if not r or not r.index or not active or paused then return end
+	local mob = GetEntity(r.index)
+	if not (is_mob(mob) and mob.ServerId == r.server_id and mob.HPPercent > 0) then
+		return logger(chat_colors.yellow, '[RE-ENGAGE] "' .. r.name .. '" is gone; not re-engaging.')
+	end
+	logger(chat_colors.grey, '[RE-ENGAGE] Re-engaging "' .. r.name .. '"...')
+	local targeted = pcall(function() AshitaCore:GetMemoryManager():GetTarget():SetTarget(r.index, false) end)
+	util.schedule(0.5, util.input, targeted and '/attack <t>' or '/attack <bt>')
+end
+
 function process_status_change(newStatusId, oldStatusId)
 	local newStatus, oldStatus = res.status_name(newStatusId), res.status_name(oldStatusId)
 	me.status = newStatus
@@ -690,6 +720,12 @@ function process_status_change(newStatusId, oldStatusId)
 		if oldStatus == 'Resting' and not paused then
 			me.getting_up = true
 			util.schedule(3, function() me.getting_up = nil end)
+		end
+
+		-- GOT UP FROM A DISENGAGE-TO-REST: RE-ENGAGE (before the Resting pause lifts at 1 sec and the loop resumes)
+		-- An interrupted rest (MP still low) keeps me.reengage, so the next decision rests again instead
+		if oldStatus == 'Resting' and me.reengage and me.mpp >= 90 then
+			util.schedule(0.5, reengage)
 		end
 
 		-- PLAYER IS ENGAGED
@@ -708,6 +744,12 @@ function process_status_change(newStatusId, oldStatusId)
 				if me.shutdown_awaiting_disengage then
 					util.schedule(2, util.input, '/shutdown')
 					return logger(chat_colors.yellow, '[AUTO-SHUTDOWN] Performing the requested /shutdown.')
+				end
+
+				-- WE DISENGAGED TO REST: REST NOW (no countdown; the mob check is skipped for this rest)
+				if me.reengage then
+					util.schedule(1, decide_to_rest, 'Disengaged to rest')
+					return
 				end
 
 				local override = not auto_resting and me.mpp < 30
@@ -977,6 +1019,7 @@ function handle_command(cmd)
 		-- END AND PRODUCE REPORT
 		logger(chat_colors.grey, '[FINISH] Skillup ending, producing your skillup report...')
 		going, active, paused = false, false, false
+		me.reengage = nil -- no re-engaging after the session ends
 		end_timeout_and_decision('SMS STOP')
 		print_skillup_report()
 	elseif util.contains({'pause', 'paused', 'pauseon', 'pauseoff'}, sub) then

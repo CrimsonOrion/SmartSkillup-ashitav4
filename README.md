@@ -21,7 +21,7 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
     - Spells with identical weights are cast in rotation (e.g. Barfire > Barblizzard > Baraero…).
 2. **Event pauses.** Casting pauses automatically while running, in cutscenes or NPC menus, while zoning, resting, and more.
 3. **An in-game UI.** It shows when an event pause is active, can be dragged, hidden, and scaled, and remembers your preferences.
-4. **Combat skills.** Enemy-targeted spells use `<t>`, falling back to `<bt>` for multiboxers. SmartSkillup is not a claim bot and isn't situationally aware: summon your own survival trusts and engage as needed.
+4. **Combat skills.** Enemy-targeted spells use `<t>`, falling back to `<bt>` for multiboxers. SmartSkillup is not a claim bot and isn't situationally aware: summon your own survival trusts and engage as needed. If you run out of MP while engaged, it disengages, rests, and re-engages the same mob once MP is full (skipping the re-engage if the mob died meanwhile). Resting needs the mob to be hitting something other than you, such as a tank trust.
 5. **Multiple skills per session.** You can mix self-targeted and enemy-targeted skills in one session.
 6. **Modules** add extra logic:
     - **MP Limit:** only spells at or below the current limit are cast.
@@ -43,6 +43,7 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 - **Skill levels** are read from game memory, so no skill-data requests or initialization retries are needed.
 - **Windower events** (buff gain/loss, status, job, level, zone, item moves, newly learned spells) are replaced by per-frame and periodic checks of game state.
 - **No `cancel` addon dependency:** buffs are cancelled directly with packet 0x0F1.
+- **Resting while engaged:** the Windower version stopped with "Cannot rest while engaged"; the port disengages to rest and then re-engages the same mob.
 - **Timing tuned in game:** 3 secs between a spell completing and the next cast, and 3 secs between a summon completing and releasing the avatar.
 - **Fixed:** trust summons now target `<me>`; avatars are released with `/pet "Release" <me>`; party targets use `<pN>`; the Erratic Flutter typo; Refresh/Haste spell priority; NPC pauses no longer get stuck after menus that skip the unlock packet (e.g. Moogle job change).
 
