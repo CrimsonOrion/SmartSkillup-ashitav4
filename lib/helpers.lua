@@ -36,7 +36,7 @@ function print_skillup_report()
 		local gained_levels = (data.level or 0) - (data.level_init or 0)
 		if data.casts > 0 or gained_levels > 0 then
 			reported = true
-			logger(chat_colors.grey, '   [' .. skill_en .. '] ' .. data.casts .. ' casts' .. (gained_levels > 0 and (' (+' .. gained_levels .. ' levels)') or ''))
+			logger(chat_colors.grey, '   [' .. skill_en .. '] ' .. data.casts .. (data.ranged and ' shots' or ' casts') .. (gained_levels > 0 and (' (+' .. gained_levels .. ' levels)') or ''))
 		end
 		logger(chat_colors.purple, '   [' .. skill_en .. '] Initial: ' .. tostring(data.level_init) .. ', Current: ' .. tostring(data.level), true)
 		data.casts = 0 -- reset this var now to prepare for the next session
@@ -182,9 +182,11 @@ end
 function get_valid_spells()
 	-- RE-INITIALIZE VALID SPELL TABLE
 	valid_spells = {}
-	for skill_en in pairs(main_skills) do
-		valid_spells[skill_en] = {}
-		ignored_spells[skill_en] = {}
+	for skill_en, data in pairs(main_skills) do
+		if not data.ranged then -- ranged skills have no spells
+			valid_spells[skill_en] = {}
+			ignored_spells[skill_en] = {}
+		end
 	end
 
 	-- PROCESS EACH SPELL
@@ -246,7 +248,12 @@ function get_main_skills()
 			end
 		end
 	end
-	me.no_magic_skills = next(main_skills) == nil
+	-- RANGED SKILLS (not tied to spells, so they come from a job table)
+	for _, skill in ipairs(statics.ranged_skills) do
+		if util.contains(skill.jobs, me.main_job_id) then
+			main_skills[skill.en] = {id = skill.id, en = skill.en, casts = 0, ranged = true}
+		end
+	end
 end
 
 
@@ -465,6 +472,14 @@ function process_status_events(newStatus, oldStatus, newStatusId, oldStatusId)
 	end
 end
 
+-- Does the current session use MP? (false when only ranged skills are being skilled, so MP never triggers resting)
+function session_needs_mp()
+	for _, skill_en in ipairs(skills_to_skillup) do
+		if not (main_skills[skill_en] or {}).ranged then return true end
+	end
+	return false
+end
+
 function processing_resting_change(newStatus, oldStatus)
 	if not active or paused then return end
 	if newStatus ~= 'Resting' and oldStatus ~= 'Resting' then return end
@@ -472,7 +487,7 @@ function processing_resting_change(newStatus, oldStatus)
 	-- STARTED RESTING
 	if newStatus == 'Resting' then
 		me.healing_countdown_running = nil
-		if auto_resting or (not auto_resting and me.mpp < 70) then -- ignore rests where the player is apparently arbitrarily healing
+		if session_needs_mp() and (auto_resting or me.mpp < 70) then -- ignore rests where the player is apparently arbitrarily healing
 			logger(chat_colors.yellow, '[RESTING] Skillup will resume automatically when MP is full.')
 			auto_resting = true -- will get up when full
 		end

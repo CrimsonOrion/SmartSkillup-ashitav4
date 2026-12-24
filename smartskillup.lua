@@ -28,11 +28,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.]]
 
 addon.name    = 'smartskillup'
 addon.author  = 'CrimsonOrion(Ashita v4 port) (Based on RolandJ Windower addon)'
-addon.version = '0.0.4-ashitaV4'
+addon.version = '0.0.5-ashitaV4'
 addon.desc    = 'Automatically skills up magic using your known, castable, weighted spells.'
 addon.link    = 'https://github.com/CrimsonOrion/SmartSkillup-ashitav4'
 
 require('common')
+local bit = require('bit')
 
 
 
@@ -201,7 +202,7 @@ function process_event(event)
 			decision.stage = 'aftercast'
 			increment_casts(event)
 			end_timeout_and_decision(reason) --E.PAUSE schedules a decision, we need to end it too on interrupts (workflow skips midcast in that case, accelerating this step)
-			local delay = 3 -- the game refuses new casts for ~3 secs after a spell completes (2 secs gave "Unable to cast spells at this time")
+			local delay = event.ranged and statics.ranged_delay or 3 -- the game refuses new casts for ~3 secs after a spell completes (2 secs gave "Unable to cast spells at this time")
 			schedule_decision(delay, reason, chat_colors.purple, '[' .. reason .. '] Scheduled a decision in ' .. delay .. ' secs.', true)
 
 			-- TRACK CAST COMPLETION (used to rotate equal-weight spells; failed attempts don't count)
@@ -456,6 +457,64 @@ end
 -- THE function that wears the pants and makes the decisions around here ;)
 -------------------------------------------------------------------------------------------------------------------
 local force_stop_cast = false -- a temp testing measure
+-- Find an attackable mob: prefer <t>, fall back to <bt> for multiboxers (no claim botting here). Notes any issue on decision.
+local function enemy_target(max_distance, action_name)
+	for _, option in ipairs({{'<t>', targets.get_t}, {'<bt>', targets.get_bt}}) do
+		local ok, entity = pcall(option[2])
+		entity = ok and entity or nil
+		if is_mob(entity) and entity.HPPercent > 0 then
+			if distance(entity) > max_distance then decision.target_issue = {'Target out of range', action_name}
+			else return option[1] end
+		else
+			decision.target_issue = decision.target_issue or {'Unable to find target', action_name}
+		end
+	end
+end
+
+-- Attempt a ranged attack for the current ranged skill. Returns true if handled, otherwise notes the issue on decision.
+local function ranged_step()
+	local loadout, reason = ranged_loadout()
+	if not loadout then
+		decision.target_issue = {reason, skill_to_skillup}
+		return false
+	end
+
+	-- USE THE SKILL OF THE EQUIPPED WEAPON, IF IT'S IN THE SESSION
+	local equipped_skill = res.skills[loadout.skill_id]
+	if equipped_skill ~= skill_to_skillup then
+		if not util.contains(skills_to_skillup, equipped_skill) then
+			decision.target_issue = {'"' .. loadout.name .. '" uses ' .. equipped_skill .. ', wrong weapon', skill_to_skillup}
+			return false
+		end
+		skill_to_skillup = equipped_skill
+	end
+
+	local target_string = enemy_target(statics.ranged_range, equipped_skill)
+	if not target_string then return false end
+
+	-- PAUSE IF SHOTS NEVER START (ex: no line of sight, wrong ammo type, mob claimed by others)
+	if (me.ranged_fails or 0) >= statics.ranged_max_fails then
+		me.ranged_fails = 0
+		logger(chat_colors.yellow, '[RANGED ISSUE] ' .. statics.ranged_max_fails .. ' ranged attacks in a row failed to start. Check your ammo, target, and line of sight, then unpause.')
+		handle_command({'pauseon', 'silent'})
+		return true
+	end
+	me.ranged_fails = (me.ranged_fails or 0) + 1 -- reset once a shot starts
+
+	if me.ranged_name ~= loadout.name then
+		me.ranged_name = loadout.name
+		logger(chat_colors.grey, '[RANGED] Using ' .. loadout.name .. (loadout.ammo_count and ' (' .. loadout.ammo_count .. ' left in this stack)' or '') .. '.')
+	end
+	loop.issues = 0
+	decision.ranged_skill = loadout.skill_id
+	decision.stage = 'precast'
+	toggle_to_next_skill()
+	util.input('/ra ' .. target_string)
+	start_timeout(2, 'ranged attack')
+	logger(chat_colors.purple, '[DECISION] Attempting a ranged attack (' .. equipped_skill .. ') on ' .. target_string .. '...', true)
+	return true
+end
+
 function make_decision(source) --must be global to both A) be called from above and B) schedule itself internally
 	logger(chat_colors.purple, '[MAKE DECISION] Source: ' .. tostring(source), false, true)
 	-- PROCESS EXIT SCENARIOS
@@ -484,6 +543,11 @@ function make_decision(source) --must be global to both A) be called from above 
 		return logger(chat_colors.purple, '[DECISION STOP] Releasing the player\'s avatar...', true)
 	end
 
+	-- RANGED SKILLS: SHOOT INSTEAD OF CASTING (on an issue, continue to the shared issue handling below)
+	decision = {min_recast = 0}
+	local ranged = (main_skills[skill_to_skillup] or {}).ranged
+	if ranged and ranged_step() then return true end
+
 	-- ROTATE EQUAL-WEIGHT SPELLS (ex: Barstone > Barwater > Baraero...) by preferring the least recently cast
 	local spells = {}
 	for i, spell in ipairs(valid_spells_sorted[skill_to_skillup] or {}) do spells[i] = spell end
@@ -496,13 +560,12 @@ function make_decision(source) --must be global to both A) be called from above 
 
 	-- PROCESS MP LIMIT ISSUE
 	local spells_below_limit = mp_limit and util.count(spells, function(s) return s.mp_cost <= mp_limit end)
-	if mp_limit and spells_below_limit == 0 then
+	if mp_limit and not ranged and spells_below_limit == 0 then
 		handle_command({'mplimit', 'toggle', 'silent'})
 		logger(chat_colors.yellow, '[MP LIMIT ISSUE] No "' .. skill_to_skillup .. '" spells available cheaper than ' .. mp_limit .. '; increasing limit')
 	end
 
 	-- DETERMINE & CAST NEXT SPELL
-	decision = {min_recast = 0}
 	for _, spell in ipairs(spells) do
 		local recast = spell_recast(spell.id)
 		-- CONTINUE: INDOCOLURE ALREADY ACTIVE
@@ -555,16 +618,7 @@ function make_decision(source) --must be global to both A) be called from above 
 
 				-- ENEMY-ONLY SPELLS (Prefer <t>, fallback to <bt> for the convenience of multiboxers, but no claim botting here.)
 				elseif spell.targets.Enemy then
-					for _, option in ipairs({{'<t>', targets.get_t}, {'<bt>', targets.get_bt}}) do
-						local ok, entity = pcall(option[2])
-						entity = ok and entity or nil
-						if is_mob(entity) and entity.HPPercent > 0 then
-							if distance(entity) > 20 then decision.target_issue = {'Target out of range', spell.en}
-							else return option[1] end
-						else
-							decision.target_issue = decision.target_issue or {'Unable to find target', spell.en}
-						end
-					end
+					return enemy_target(20, spell.en)
 				end
 			end)()
 
@@ -592,7 +646,7 @@ function make_decision(source) --must be global to both A) be called from above 
 	local delay = decision.min_recast > 0 and (decision.min_recast/60) + 0.1 --[[recast issue]] or 4 --[[target issue]]
 
 	-- RETURN: REST IF NEEDED ON 10TH ISSUE (player is probably AFK, fill-er-up!)
-	if loop.issues == 10 then
+	if loop.issues == 10 and session_needs_mp() then
 		local resting = decide_to_rest('10th Issue', true)
 		if resting then return end
 	end
@@ -642,6 +696,11 @@ end
 function decide_to_rest(source, give_countdown, override)
 	source = source or 'UNDEFINED'
 	logger(chat_colors.purple, '[DECIDE TO REST] Source: ' .. source, true)
+
+	-- RETURN: RANGED-ONLY SESSION (no MP needed; jobs without MP always read 0%)
+	if not session_needs_mp() then
+		return logger(chat_colors.purple, '[PROCESS RESTING] CANCEL: This session does not use MP.', true)
+	end
 
 	-- ENGAGED & MP NEEDED: DISENGAGE TO REST, REMEMBERING THE MOB TO RE-ENGAGE ONCE MP IS FULL
 	-- (process_status_change continues this once the disengage lands, and re-engages after the rest)
@@ -764,9 +823,10 @@ end
 function process_action(act)
 	if not act.actor_id or act.actor_id ~= me.id then return end
 	local first_param = act.targets[1] and act.targets[1].actions[1].param
+	local start_param = bit.band(act.param, 0xFFFF) -- 24931: started, 28787: interrupted (only the low 16 bits)
 
 	-- CASTING STARTED
-	if act.category == 8 and act.param ~= 28787 then
+	if act.category == 8 and start_param ~= 28787 then
 		process_event({name='Casting Started',     stage='midcast',   timeout=false, res=first_param and res.spell(first_param)})
 
 	-- CASTING INTERRUPTED
@@ -777,12 +837,22 @@ function process_action(act)
 	elseif act.category == 4 then
 		process_event({name='Casting Completed',   stage='aftercast', timeout=false, res=res.spell(act.param)})
 
+	-- RANGED ATTACK STARTED/INTERRUPTED/COMPLETED (ignored unless the loop fired it)
+	elseif act.category == 12 and decision.ranged_skill and start_param ~= 28787 then
+		me.ranged_fails = 0
+		process_event({name='Ranged Started',      stage='midcast',   timeout=false, ranged=true, res={en='Ranged Attack', cast_time=10}}) -- slow weapons aim for up to ~10 secs
+	elseif act.category == 12 and decision.ranged_skill then
+		process_event({name='Ranged Interrupted',  stage='aftercast', timeout=false, ranged=true})
+	elseif act.category == 2 and decision.ranged_skill then
+		me.ranged_fails = 0
+		process_event({name='Ranged Completed',    stage='aftercast', timeout=false, ranged=true, res={en='Ranged Attack', skill=decision.ranged_skill}})
+
 	-- JOB ABILITY USE
 	elseif act.category == 6 then
 		process_event({name='Job Ability Used',    stage='aftercast', timeout=false, res={en='Job Ability'}})
 
 	-- ITEM STARTED
-	elseif act.category == 9 and act.param == 24931 then
+	elseif act.category == 9 and start_param == 24931 then
 		process_event({name='Item Started',        stage='midcast',   timeout=false, res=first_param and res.item(first_param)})
 
 	-- ITEM INTERRUPTED
@@ -990,7 +1060,7 @@ function handle_command(cmd)
 				return logger(chat_colors.red, '[DENIED] ' .. match_en .. ' is currently capped. (' .. main_skill.level .. '/' .. main_skill.level .. ')')
 			elseif util.contains(skills_to_skillup, match_en) then
 				return logger(chat_colors.yellow, '[UNNECESSARY] "' .. match_en .. '" is already in your skillup list.')
-			elseif valid_spells[match_en] == nil or next(valid_spells[match_en]) == nil then
+			elseif not main_skill.ranged and (valid_spells[match_en] == nil or next(valid_spells[match_en]) == nil) then
 				return logger(chat_colors.red, '[DENIED] No "' .. match_en .. '" spells available. Try /sms spellreport!')
 			elseif (match_en == 'Geomancy' or match_en == 'Handbell') and 2 > util.count(valid_spells_sorted[match_en], function(s) return util.startswith(s.en, 'Indi-') end) then
 				return logger(chat_colors.red, '[DENIED] Not enough indi spells to alternate. Please learn more indi spells and try again.')
@@ -1049,7 +1119,7 @@ function handle_command(cmd)
 		auto_shutdown = not auto_shutdown
 		logger(chat_colors.yellow, '[AUTO-SHUTDOWN] Feature has been ' .. (auto_shutdown and 'activated; will /shutdown when last skill is capped' or 'deactivated') .. '.')
 	elseif sub == 'nomagicskills' then -- called by UI button
-		logger(chat_colors.yellow, 'There are no magic skills that the player\'s main job can skill up.')
+		logger(chat_colors.yellow, 'There are no magic or ranged skills that the player\'s main job can skill up.')
 	elseif sub == 'resetsession' then
 		if active or #skills_to_skillup > 0 then
 			logger(chat_colors.yellow, '[SESSION RESET] Session resetting, producing your skillup report...')

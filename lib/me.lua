@@ -46,6 +46,34 @@ function get_party_member_entity(i)
 	return GetEntity(index)
 end
 
+-- What a ranged attack would use right now. Returns {skill_id, name, ammo_count} or nil and the reason it can't fire.
+local function equipped_item(slot) -- 2: range, 3: ammo
+	local inv = mm:GetInventory()
+	local equipped = inv:GetEquippedItem(slot)
+	if equipped == nil or equipped.Index == 0 then return nil end
+	local item = inv:GetContainerItem(math.floor(bit.band(equipped.Index, 0xFF00) / 0x0100), equipped.Index % 0x0100)
+	if item == nil or item.Id == 0 or item.Id == 65535 then return nil end
+	local r = AshitaCore:GetResourceManager():GetItemById(item.Id)
+	if r == nil then return nil end
+	return {en = r.Name[1], skill = r.Skill, count = item.Count, stack = r.StackSize, rare = bit.band(r.Flags, 0x8000) ~= 0}
+end
+
+function ranged_loadout()
+	local range, ammo = equipped_item(2), equipped_item(3)
+	if range and range.skill == 27 then -- boomerangs and the like return to you
+		return {skill_id = 27, name = range.en}
+	elseif range and range.skill ~= 25 and range.skill ~= 26 then
+		return nil, '"' .. range.en .. '" cannot make ranged attacks'
+	elseif not ammo then
+		return nil, range and 'No ammo equipped' or 'No ranged weapon equipped'
+	elseif ammo.skill ~= (range and range.skill or 27) then
+		return nil, '"' .. ammo.en .. '" cannot be ' .. (range and 'fired from "' .. range.en .. '"' or 'thrown')
+	elseif ammo.rare or ammo.stack <= 1 then -- likely worn for its stats; firing would consume it
+		return nil, 'Refusing to use up rare or unstackable ammo "' .. ammo.en .. '"'
+	end
+	return {skill_id = ammo.skill, name = range and range.en .. ' + ' .. ammo.en or ammo.en, ammo_count = ammo.count}
+end
+
 function distance(entity)
 	return math.sqrt(entity.Distance)
 end

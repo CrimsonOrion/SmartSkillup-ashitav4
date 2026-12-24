@@ -22,8 +22,9 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 2. **Event pauses.** Casting pauses automatically while running, in cutscenes or NPC menus, while zoning, resting, and more.
 3. **An in-game UI.** It shows when an event pause is active, can be dragged, hidden, and scaled, and remembers your preferences.
 4. **Combat skills.** Enemy-targeted spells use `<t>`, falling back to `<bt>` for multiboxers. SmartSkillup is not a claim bot and isn't situationally aware: summon your own survival trusts and engage as needed. If you run out of MP while engaged, it disengages, rests, and re-engages the same mob once MP is full (skipping the re-engage if the mob died meanwhile). Resting needs the mob to be hitting something other than you, such as a tank trust.
-5. **Multiple skills per session.** You can mix self-targeted and enemy-targeted skills in one session.
-6. **Modules** add extra logic:
+5. **Ranged skills** (new in the Ashita port). Archery, Marksmanship, and Throwing loop `/ra` on your target (`<t>`, then `<bt>`) with whatever ranged weapon and ammo you have equipped. You pick the target and swap weapons yourself. It won't fire rare or unstackable ammo, and pauses after 10 attempts in a row that fail to start.
+6. **Multiple skills per session.** You can mix self-targeted and enemy-targeted skills in one session.
+7. **Modules** add extra logic:
     - **MP Limit:** only spells at or below the current limit are cast.
     - **Trust Target:** keeps a targetable trust summoned, since their ilvl boosts skillup rate.
     - **SkillUp Food:** uses the best magic skillup food in your inventory, satchel, sack, or case, moving it into your inventory if needed.
@@ -44,7 +45,7 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 - **Windower events** (buff gain/loss, status, job, level, zone, item moves, newly learned spells) are replaced by per-frame and periodic checks of game state.
 - **No `cancel` addon dependency:** buffs are cancelled directly with packet 0x0F1.
 - **Resting while engaged:** the Windower version stopped with "Cannot rest while engaged"; the port disengages to rest and then re-engages the same mob.
-- **Timing tuned in game:** 3 secs between a spell completing and the next cast, and 3 secs between a summon completing and releasing the avatar.
+- **Timing tuned in game:** 3 secs between a spell completing and the next cast, 4 secs between ranged attacks, and 3 secs between a summon completing and releasing the avatar.
 - **Fixed:** trust summons now target `<me>`; avatars are released with `/pet "Release" <me>`; party targets use `<pN>`; the Erratic Flutter typo; Refresh/Haste spell priority; NPC pauses no longer get stuck after menus that skip the unlock packet (e.g. Moogle job change).
 
 ## Not yet verified in game

@@ -105,6 +105,16 @@ statics.help_tips = {
 	'For additional module information, type "/sms modulehelp" or hover over MODULES!',
 }
 
+-- Ranged skills and the main job ids with a native rank in them (source: bg-wiki's Combat Skills table)
+statics.ranged_skills = {
+	{id = 25, en = 'Archery',      jobs = {1, 5, 6, 11, 12, 13}},                               -- WAR RDM THF RNG SAM NIN
+	{id = 26, en = 'Marksmanship', jobs = {1, 6, 8, 11, 13, 17}},                               -- WAR THF DRK RNG NIN COR
+	{id = 27, en = 'Throwing',     jobs = {1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 17, 18, 19, 20}}, -- WAR MNK WHM BLM RDM THF BRD RNG SAM NIN COR PUP DNC SCH
+}
+statics.ranged_range = 25 -- max yalms to attempt a ranged attack from
+statics.ranged_delay = 4 -- secs between a shot ending and the next attempt
+statics.ranged_max_fails = 10 -- pause after this many attempts in a row that never started a shot
+
 statics.siphon_mpp = 50 -- the Elemental Siphon module triggers below this MP%
 
 statics.spirits_by_weekday = { -- Vana'diel weekday (0: Firesday ... 7: Darksday) + 1 -> the matching spirit

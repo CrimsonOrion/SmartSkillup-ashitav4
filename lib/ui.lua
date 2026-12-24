@@ -337,7 +337,7 @@ function ui.render()
 
 		-- SKILL BUTTONS
 		if placeholder then
-			if image_button(dl, '##sms_placeholder', ox, top, W, H, false, 'No Magic Skills', font, 6 * s, colors.white, nil, nil, s) then
+			if image_button(dl, '##sms_placeholder', ox, top, W, H, false, 'No Skills', font, 6 * s, colors.white, nil, nil, s) then
 				handle_command({'nomagicskills'})
 			end
 		end

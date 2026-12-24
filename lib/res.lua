@@ -12,7 +12,8 @@ local rm = AshitaCore:GetResourceManager()
 -------------------------------------------------------------------------------------------------------------------
 -- Static tables that Windower's resources provided but Ashita has no string table for
 -------------------------------------------------------------------------------------------------------------------
-res.skills = { -- magic skills only; the addon never deals with combat skills
+res.skills = { -- the skills the addon can work on: ranged and magic
+	[25] = 'Archery',         [26] = 'Marksmanship',   [27] = 'Throwing',
 	[32] = 'Divine Magic',    [33] = 'Healing Magic',  [34] = 'Enhancing Magic',     [35] = 'Enfeebling Magic',
 	[36] = 'Elemental Magic', [37] = 'Dark Magic',     [38] = 'Summoning Magic',     [39] = 'Ninjutsu',
 	[40] = 'Singing',         [41] = 'Stringed Instrument', [42] = 'Wind Instrument', [43] = 'Blue Magic',
