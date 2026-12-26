@@ -113,7 +113,7 @@ statics.ranged_skills = {
 	{id = 27, en = 'Throwing',     jobs = {1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 17, 18, 19, 20}}, -- WAR MNK WHM BLM RDM THF BRD RNG SAM NIN COR PUP DNC SCH
 }
 statics.ranged_range = 25 -- max yalms to attempt a ranged attack from
-statics.ranged_delay = 4 -- secs between a shot ending and the next attempt
+statics.ranged_delay = {[25] = 2, [26] = 2, [27] = 3} -- secs between a shot ending and the next attempt, by skill id (2.5 is too short for Throwing)
 statics.ranged_max_fails = 10 -- pause after this many attempts in a row that never started a shot
 
 statics.mob_limit_notice = 3 -- also warn when a mob can only raise the skill this many more levels

@@ -206,7 +206,7 @@ function process_event(event)
 			decision.stage = 'aftercast'
 			increment_casts(event)
 			end_timeout_and_decision(reason) --E.PAUSE schedules a decision, we need to end it too on interrupts (workflow skips midcast in that case, accelerating this step)
-			local delay = event.ranged and statics.ranged_delay or 3 -- the game refuses new casts for ~3 secs after a spell completes (2 secs gave "Unable to cast spells at this time")
+			local delay = event.ranged and statics.ranged_delay[decision.ranged_skill] or 3 -- the game refuses new casts for ~3 secs after a spell completes (2 secs gave "Unable to cast spells at this time")
 			schedule_decision(delay, reason, chat_colors.purple, '[' .. reason .. '] Scheduled a decision in ' .. delay .. ' secs.', true)
 
 			-- TRACK CAST COMPLETION (used to rotate equal-weight spells; failed attempts don't count)

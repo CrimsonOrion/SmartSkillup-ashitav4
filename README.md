@@ -46,7 +46,7 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 - **Windower events** (buff gain/loss, status, job, level, zone, item moves, newly learned spells) are replaced by per-frame and periodic checks of game state.
 - **No `cancel` addon dependency:** buffs are cancelled directly with packet 0x0F1.
 - **Resting while engaged:** the Windower version stopped with "Cannot rest while engaged"; the port disengages to rest and then re-engages the same mob.
-- **Timing tuned in game:** 3 secs between a spell completing and the next cast, 4 secs between ranged attacks, and 3 secs between a summon completing and releasing the avatar.
+- **Timing tuned in game:** 3 secs between a spell completing and the next cast, 2 secs between ranged attacks (3 for Throwing), and 3 secs between a summon completing and releasing the avatar.
 - **Fixed:** trust summons now target `<me>`; avatars are released with `/pet "Release" <me>`; party targets use `<pN>`; the Erratic Flutter typo; Refresh/Haste spell priority; NPC pauses no longer get stuck after menus that skip the unlock packet (e.g. Moogle job change).
 
 ## Not yet verified in game
