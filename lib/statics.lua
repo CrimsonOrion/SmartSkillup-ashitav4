@@ -70,6 +70,7 @@ statics.command_help = { -- shared by /sms help and the UI's HELP popup
 		{'pauseon',      'If active and unpaused, pauses the session.'},
 		{'pauseoff',     'If active and paused, unpauses the session.'},
 		{'autoshutdown', 'If active, will perform /shutdown when the session\'s last remaining skill is capped.'},
+		{'mobcheck',     'Toggles warnings when a mob is too low to raise your skill further. Uses one /check per new mob. (persists on reload)'},
 		{'resetsession', 'Deactivates any active skillup session and removes all selected skills. (called on job change)'},
 	}},
 	{section = 'Skills', commands = {
@@ -114,6 +115,8 @@ statics.ranged_skills = {
 statics.ranged_range = 25 -- max yalms to attempt a ranged attack from
 statics.ranged_delay = 4 -- secs between a shot ending and the next attempt
 statics.ranged_max_fails = 10 -- pause after this many attempts in a row that never started a shot
+
+statics.mob_limit_notice = 3 -- also warn when a mob can only raise the skill this many more levels
 
 statics.siphon_mpp = 50 -- the Elemental Siphon module triggers below this MP%
 

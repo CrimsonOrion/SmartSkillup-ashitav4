@@ -43,7 +43,17 @@ function packets.parse_action_message(data)
 		param_1 = struct.unpack('I', data, 0x0C + 1),
 		param_2 = struct.unpack('I', data, 0x10 + 1),
 		message = struct.unpack('H', data, 0x18 + 1),
+		target_index = struct.unpack('H', data, 0x16 + 1),
 	}
+end
+
+
+
+-------------------------------------------------------------------------------------------------------------------
+-- Incoming 0x0F4: Widescan entry (target index, level)
+-------------------------------------------------------------------------------------------------------------------
+function packets.parse_widescan(data)
+	return struct.unpack('H', data, 0x04 + 1), struct.unpack('b', data, 0x06 + 1)
 end
 
 

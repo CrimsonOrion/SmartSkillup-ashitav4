@@ -345,9 +345,10 @@ function ui.render()
 			local data = main_skills[name]
 			local in_session = util.contains(skills_to_skillup, name)
 			local text_color = (data.capped and not util.any_debug()) and colors.blue or colors.white
+			if in_session and data.mob_too_low then text_color = colors.yellow end -- the current mob can't raise it further
 			local short = #name <= 16 and name or name:sub(1, 16) .. '...'
 			local y = top + (i - 1) * (H + GAP)
-			if image_button(dl, '##sms_skill_' .. name, ox, y, W, H, in_session, short, font, 6 * s, text_color, tostring(data.level or ''), 167 * s, s) then
+			if image_button(dl, '##sms_skill_' .. name, ox, y, W, H, in_session, short, font, 6 * s, text_color, tostring(data.level or '') .. (in_session and data.mob_too_low and '!' or ''), 167 * s, s) then
 				handle_command({'togs', 'silent', name})
 			end
 		end

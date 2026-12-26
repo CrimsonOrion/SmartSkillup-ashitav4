@@ -276,6 +276,11 @@ function process_skill_data(get_skill)
 	local job_changing = me.awaiting_initialize or AshitaCore:GetMemoryManager():GetPlayer():GetMainJob() ~= me.main_job_id
 	for skill, data in pairs(main_skills) do
 		local level, capped = get_skill(data.id)
+		-- THE MOB LIMIT WAS WRONG: the skill rose anyway, so drop the warning and say so (the limit is a working theory)
+		if data.mob_too_low and data.level and level > data.level and not job_changing then
+			logger(chat_colors.yellow, '[MOB LIMIT WRONG] ' .. skill .. ' rose to ' .. level .. ' on a Lv. ' .. data.mob_too_low.level .. ' mob, past the expected limit of ' .. data.mob_too_low.limit .. '. This mob is still good.')
+			data.mob_too_low = nil
+		end
 		-- CAPTURE INITIAL LEVEL
 		if data.level == nil then
 			data.level_init, data.capped = level, capped

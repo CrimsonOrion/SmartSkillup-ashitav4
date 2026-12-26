@@ -23,8 +23,9 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 3. **An in-game UI.** It shows when an event pause is active, can be dragged, hidden, and scaled, and remembers your preferences.
 4. **Combat skills.** Enemy-targeted spells use `<t>`, falling back to `<bt>` for multiboxers. SmartSkillup is not a claim bot and isn't situationally aware: summon your own survival trusts and engage as needed. If you run out of MP while engaged, it disengages, rests, and re-engages the same mob once MP is full (skipping the re-engage if the mob died meanwhile). Resting needs the mob to be hitting something other than you, such as a tank trust.
 5. **Ranged skills** (new in the Ashita port). Archery, Marksmanship, and Throwing loop `/ra` on your target (`<t>`, then `<bt>`) with whatever ranged weapon and ammo you have equipped. You pick the target and swap weapons yourself. It won't fire rare or unstackable ammo, and pauses after 10 attempts in a row that fail to start.
-6. **Multiple skills per session.** You can mix self-targeted and enemy-targeted skills in one session.
-7. **Modules** add extra logic:
+6. **Too-low mob warnings** (new in the Ashita port). A mob raises a skill up to your job's cap for that skill 7 levels above the mob (measured on Lv. 28-33 mobs; it may differ much higher or lower). SmartSkillup checks each new mob once with `/check` and warns you in chat, and with a yellow `!` on the skill's button, when it can't raise your skill further. It never stops the session. `/sms mobcheck` turns it off.
+7. **Multiple skills per session.** You can mix self-targeted and enemy-targeted skills in one session.
+8. **Modules** add extra logic:
     - **MP Limit:** only spells at or below the current limit are cast.
     - **Trust Target:** keeps a targetable trust summoned, since their ilvl boosts skillup rate.
     - **SkillUp Food:** uses the best magic skillup food in your inventory, satchel, sack, or case, moving it into your inventory if needed.

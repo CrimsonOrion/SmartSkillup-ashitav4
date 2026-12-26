@@ -28,7 +28,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.]]
 
 addon.name    = 'smartskillup'
 addon.author  = 'CrimsonOrion(Ashita v4 port) (Based on RolandJ Windower addon)'
-addon.version = '0.0.5-ashitaV4'
+addon.version = '0.0.6-ashitaV4'
 addon.desc    = 'Automatically skills up magic using your known, castable, weighted spells.'
 addon.link    = 'https://github.com/CrimsonOrion/SmartSkillup-ashitav4'
 
@@ -44,6 +44,7 @@ util = require('lib.util')
 res = require('lib.res')
 statics = require('lib.statics')
 packets = require('lib.packets')
+skillcaps = require('lib.skillcaps')
 ui = require('lib.ui')
 local settings_lib = require('settings')
 local targets_ok, targets = pcall(require, 'ffxi.targets')
@@ -71,6 +72,7 @@ defaults = T{
 		y = 100,
 	},
 	ui_hidden = false,
+	mob_check = true,
 }
 settings = settings_lib.load(defaults)
 
@@ -111,6 +113,8 @@ threads = {} -- holds the handles returned by util.schedule, used for cancelling
 decision = {} -- holds information about the most recent decision
 auto_resting = false -- used to track when the SMS decided to /heal, to avoid interrupting full-MP player /heals
 mp_limit = nil -- the MP limit module's current limit
+mob_levels = {} -- mob server id -> level, or false if it can't be gauged; cleared on zoning
+widescan_levels = {} -- mob target index -> level, from widescan results; cleared on zoning
 last_cast_at = {} -- spell id -> time last cast by the loop, used to rotate equal-weight spells
 
 
@@ -457,6 +461,59 @@ end
 -- THE function that wears the pants and makes the decisions around here ;)
 -------------------------------------------------------------------------------------------------------------------
 local force_stop_cast = false -- a temp testing measure
+-- Warn when a mob is too low to raise a skill further (see skillcaps.lua).
+-- (Mobs at or above your level don't limit anything; the game's own capped flag covers those.)
+local warned = {} -- one message per skill, mob, and stage
+local function evaluate_mob(mob, skill_en)
+	local data, level = main_skills[skill_en], mob_levels[mob.id]
+	if not data or not data.level or level == nil then return end
+	local limit = level and level < me.main_job_level and skillcaps.mob_limit(skill_en, me.main_job, level, buffactive)
+	local left = limit and limit - data.level
+	data.mob_too_low = left and left <= 0 and {level = level, limit = limit} or nil
+	if not left or data.capped or left > statics.mob_limit_notice then return end
+
+	local key = skill_en .. mob.id .. (left <= 0 and 'over' or 'near')
+	if warned[key] then return end
+	warned[key] = true
+	if left <= 0 then
+		logger(chat_colors.yellow, '[MOB TOO LOW] Lv. ' .. level .. ' "' .. mob.name .. '" only raises ' .. skill_en .. ' to about ' .. limit .. ', and you\'re at ' .. data.level .. '. Find a higher-level mob.')
+	else
+		logger(chat_colors.yellow, '[MOB LIMIT NEAR] Lv. ' .. level .. ' "' .. mob.name .. '" only raises ' .. skill_en .. ' to about ' .. limit .. ' (' .. left .. ' to go).')
+	end
+end
+
+-- Called for each attack on a mob. Learns an unknown mob's level with one /check (or from widescan), then evaluates it.
+local function note_mob(entity, target_string, skill_en)
+	if settings.mob_check == false then return end
+	local mob = {id = entity.ServerId, index = entity.TargetIndex, name = entity.Name, skill = skill_en}
+	me.last_mob = mob
+	if mob_levels[mob.id] == nil and (widescan_levels[mob.index] or 0) > 0 then
+		mob_levels[mob.id] = widescan_levels[mob.index]
+	end
+	if mob_levels[mob.id] ~= nil then return evaluate_mob(mob, skill_en) end
+	if me.checked_mob ~= mob.id then
+		me.checked_mob = mob.id
+		util.schedule(1, util.input, '/check ' .. target_string) -- once the attack is underway
+	end
+end
+
+-- The result of a /check (ours or the player's own). Messages 170-178: gauged; 249: impossible to gauge
+local function process_check(packet)
+	local entity = GetEntity(packet.target_index)
+	if not is_mob(entity) then return end
+	local level = packet.param_1
+	if level < 1 or level > 200 then level = widescan_levels[packet.target_index] or 0 end
+	mob_levels[entity.ServerId] = packet.message ~= 249 and level > 0 and level or false
+	local mob = me.last_mob
+	if active and settings.mob_check ~= false and mob and mob.id == entity.ServerId then evaluate_mob(mob, mob.skill) end
+end
+
+local function forget_mobs() -- mob ids and indexes are reused after zoning
+	mob_levels, widescan_levels, warned = {}, {}, {}
+	me.last_mob, me.checked_mob = nil, nil
+	for _, data in pairs(main_skills or {}) do data.mob_too_low = nil end
+end
+
 -- Find an attackable mob: prefer <t>, fall back to <bt> for multiboxers (no claim botting here). Notes any issue on decision.
 local function enemy_target(max_distance, action_name)
 	for _, option in ipairs({{'<t>', targets.get_t}, {'<bt>', targets.get_bt}}) do
@@ -464,7 +521,10 @@ local function enemy_target(max_distance, action_name)
 		entity = ok and entity or nil
 		if is_mob(entity) and entity.HPPercent > 0 then
 			if distance(entity) > max_distance then decision.target_issue = {'Target out of range', action_name}
-			else return option[1] end
+			else
+				note_mob(entity, option[1], skill_to_skillup)
+				return option[1]
+			end
 		else
 			decision.target_issue = decision.target_issue or {'Unable to find target', action_name}
 		end
@@ -868,6 +928,9 @@ function process_action(act)
 end
 
 function process_action_message_packet(packet) -- https://github.com/Windower/Lua/wiki/Message-IDs
+	-- /CHECK RESULTS (seen even though the checker addon blocks them from chat)
+	if packet.message == 249 or (packet.message >= 170 and packet.message <= 178) then return process_check(packet) end
+
 	if packet.actor ~= me.id then return end
 
 	-- UNABLE TO CAST
@@ -912,6 +975,7 @@ ashita.events.register('packet_in', 'sms_packet_in', function(e)
 	-- ZONE OUT PACKET
 	if e.id == 0x00B then
 		ui.show_primitives(false)
+		forget_mobs()
 		if sms_ready then pause_event('Zoning') end
 		return
 
@@ -936,6 +1000,11 @@ ashita.events.register('packet_in', 'sms_packet_in', function(e)
 	-- ACTION MESSAGES
 	elseif e.id == 0x029 then
 		process_action_message_packet(packets.parse_action_message(e.data_modified))
+
+	-- WIDESCAN RESULTS (mob levels)
+	elseif e.id == 0x0F4 then
+		local index, level = packets.parse_widescan(e.data_modified)
+		widescan_levels[index] = level
 
 	-- NPC LOCK PACKET (IDs: NPC Lock 1 & 2, String Lock)
 	elseif e.id == 0x032 or e.id == 0x033 or e.id == 0x034 then
@@ -1090,6 +1159,7 @@ function handle_command(cmd)
 		logger(chat_colors.grey, '[FINISH] Skillup ending, producing your skillup report...')
 		going, active, paused = false, false, false
 		me.reengage = nil -- no re-engaging after the session ends
+		for _, data in pairs(main_skills) do data.mob_too_low = nil end
 		end_timeout_and_decision('SMS STOP')
 		print_skillup_report()
 	elseif util.contains({'pause', 'paused', 'pauseon', 'pauseoff'}, sub) then
@@ -1118,6 +1188,13 @@ function handle_command(cmd)
 	elseif sub == 'autoshutdown' then
 		auto_shutdown = not auto_shutdown
 		logger(chat_colors.yellow, '[AUTO-SHUTDOWN] Feature has been ' .. (auto_shutdown and 'activated; will /shutdown when last skill is capped' or 'deactivated') .. '.')
+	elseif sub == 'mobcheck' then
+		settings.mob_check = settings.mob_check == false
+		save_settings()
+		if not settings.mob_check then
+			for _, data in pairs(main_skills) do data.mob_too_low = nil end
+		end
+		logger(chat_colors.yellow, '[MOB CHECK] Too-low mob warnings are now ' .. (settings.mob_check and 'on' or 'off') .. '.')
 	elseif sub == 'nomagicskills' then -- called by UI button
 		logger(chat_colors.yellow, 'There are no magic or ranged skills that the player\'s main job can skill up.')
 	elseif sub == 'resetsession' then
