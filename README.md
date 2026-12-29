@@ -28,7 +28,7 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 8. **Modules** add extra logic:
     - **MP Limit:** only spells at or below the current limit are cast.
     - **Trust Target:** keeps a targetable trust summoned, since their ilvl boosts skillup rate.
-    - **SkillUp Food:** uses the best magic skillup food in your inventory, satchel, sack, or case, moving it into your inventory if needed.
+    - **SkillUp Food:** uses the best skillup food in your inventory, satchel, sack, or case, moving it into your inventory if needed. Pitaru for magic skills; Maringna, Montagna, Elshena, or Saltena for ranged skills.
     - **Moogle:** summons the Moogle trust for its refresh and skillup rate boost.
     - **Convert:** uses Convert when MP is below 25%.
     - **Elemental Siphon** (new in the Ashita port): below 50% MP, summons the spirit matching the day, uses Elemental Siphon, then releases it. When skilling Summoning Magic, it reuses the spirits the skillup loop summons.

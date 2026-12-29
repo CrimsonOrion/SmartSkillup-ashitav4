@@ -181,11 +181,27 @@ end
 -- Rebuilds me's food_locations immediately on item use and delayed on item moves
 -- Frontloaded to do the processing on the rare event (item move/use) and no processing on the common event (make_decision)
 -------------------------------------------------------------------------------------------------------------------
-local function food_tier_by_id(id)
-	for tier, food in ipairs(statics.skillup_foods) do
-		if food.id == id then return tier, food end
+local function food_by_id(id)
+	for kind, foods in pairs(statics.skillup_foods) do
+		for _, food in ipairs(foods) do
+			if food.id == id then return food, kind end
+		end
 	end
 	return nil
+end
+
+-- The kind of food that helps a skill: combat for ranged skills, magic for the rest
+function food_kind(skill_en)
+	return (main_skills[skill_en] or {}).ranged and 'combat' or 'magic'
+end
+
+-- Is there food for any skill in the session? (for any skill at all while the session is empty)
+function has_session_food()
+	if #skills_to_skillup == 0 then return me.skillup_food.magic.best ~= nil or me.skillup_food.combat.best ~= nil end
+	for _, skill_en in ipairs(skills_to_skillup) do
+		if me.skillup_food[food_kind(skill_en)].best then return true end
+	end
+	return false
 end
 
 -- A cheap fingerprint of skillup food counts, polled to detect item moves/uses (no 'add/remove item' event in Ashita)
@@ -194,7 +210,7 @@ function food_signature()
 	for _, bag in ipairs(statics.bags_ordered) do
 		for slot = 1, inv:GetContainerCountMax(bag.id) do
 			local item = inv:GetContainerItem(bag.id, slot)
-			if item ~= nil and item.Id ~= 0 and food_tier_by_id(item.Id) then
+			if item ~= nil and item.Id ~= 0 and food_by_id(item.Id) then
 				sig[#sig+1] = bag.id .. ':' .. slot .. ':' .. item.Id .. 'x' .. item.Count
 			end
 		end
@@ -204,7 +220,7 @@ end
 
 function update_me_food_locations(immediate, item_used)
 	-- ITEM ADD/REMOVE/USE: IGNORE NON-SKILLUP-FOOD ITEM USES
-	if item_used and not food_tier_by_id(item_used.id) then
+	if item_used and not food_by_id(item_used.id) then
 		return logger(chat_colors.purple, '[MISC ITEM MOVED] Ignoring non-skillup food item "' .. item_used.en .. '".', true)
 
 	-- ITEM ADD/REMOVE/USE: RESCHEDULE TO IGNORE ITEM ADD/REMOVE/USE SPAM
@@ -214,52 +230,33 @@ function update_me_food_locations(immediate, item_used)
 		return logger(chat_colors.purple, '[SKILLUP FOOD MOVED] Rebuilding food locations in 3 secs...', true)
 	end
 
-	-- BUILD FOOD LOCATIONS & HAS_SKILLUP_FOOD FLAG
+	-- FIND THE BEST FOOD OF EACH KIND: ANYWHERE (best), AND IN THE INVENTORY (inventory)
 	logger(chat_colors.purple, '[FOOD LOCATION UPDATE] Rebuilding food locations' .. (item_used and ' due to "' .. item_used.en .. '" usage' or '') .. '...', true)
 	local inv = mm:GetInventory()
-	local food_locations = {} -- [food_tier][bag_tier] = {slots}
-	for food_tier in ipairs(statics.skillup_foods) do
-		food_locations[food_tier] = {}
-		for bag_tier in ipairs(statics.bags_ordered) do food_locations[food_tier][bag_tier] = {} end
-	end
-	me.has_skillup_food = false
+	me.skillup_food = {magic = {}, combat = {}}
 	me.inventory_full = inv:GetContainerCount(0) >= inv:GetContainerCountMax(0) -- cache to reduce use_module's processing
-	-- LOOP THROUGH ENABLED ITEM BAGS
-	for bag_tier, bag in ipairs(statics.bags_ordered) do
+	for _, bag in ipairs(statics.bags_ordered) do -- inventory first, so it wins ties
 		for slot = 1, inv:GetContainerCountMax(bag.id) do -- a max of 0 means the bag is not enabled
 			local item = inv:GetContainerItem(bag.id, slot)
-			local food_tier = item ~= nil and item.Id ~= 0 and food_tier_by_id(item.Id)
-			if food_tier then
-				table.insert(food_locations[food_tier][bag_tier], slot)
-				me.has_skillup_food = true
-			end
-		end
-	end
-
-	-- BUILD BEST/AVAILABLE FOOD FLAGS
-	me.best_overall_food = nil
-	me.best_inventory_food = nil
-	for food_tier, food_tier_data in ipairs(food_locations) do
-		for bag_tier, slots in ipairs(food_tier_data) do
-			if #slots > 0 then
-				local food = statics.skillup_foods[food_tier]
-				-- RECORD BEST OVERALL FOOD
-				if not me.best_overall_food then
-					me.best_overall_food = {id = food.id, en = food.en, bag = statics.bags_ordered[bag_tier], slot = slots[1]}
-				end
-
-				-- RECORD BEST INVENTORY FOOD
-				if statics.bags_ordered[bag_tier].en == 'Inventory' and not me.best_inventory_food then
-					me.best_inventory_food = {id = food.id, en = food.en}
+			if item ~= nil and item.Id ~= 0 then
+				local food, kind = food_by_id(item.Id)
+				if food then
+					local found = me.skillup_food[kind]
+					if not found.best or food.boost > found.best.boost then
+						found.best = {id = food.id, en = food.en, boost = food.boost, bag = bag, slot = slot}
+					end
+					if bag.en == 'Inventory' and (not found.inventory or food.boost > found.inventory.boost) then
+						found.inventory = food
+					end
 				end
 			end
 		end
 	end
 
 	-- DROP FOOD MODULE IF APPLICABLE
-	if not me.has_skillup_food and modules and modules.food.active then
+	if modules and modules.food.active and not has_session_food() then
 		modules.food.active = false
-		logger(chat_colors.red, '[FOOD MODULE DEACTIVATED] No more skillup food in available bags.')
+		logger(chat_colors.red, '[FOOD MODULE DEACTIVATED] No more skillup food for this session in available bags.')
 	end
 end
 

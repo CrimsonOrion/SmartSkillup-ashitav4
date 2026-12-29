@@ -28,7 +28,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.]]
 
 addon.name    = 'smartskillup'
 addon.author  = 'CrimsonOrion(Ashita v4 port) (Based on RolandJ Windower addon)'
-addon.version = '0.0.7-ashitaV4'
+addon.version = '0.0.8-ashitaV4'
 addon.desc    = 'Automatically skills up magic using your known, castable, weighted spells.'
 addon.link    = 'https://github.com/CrimsonOrion/SmartSkillup-ashitav4'
 
@@ -431,24 +431,26 @@ function use_module()
 		end
 
 	-- SKILL UP FOOD MODULE
-	elseif modules.food.active and not buffactive[statics.buffs.food] and me.has_skillup_food then
+	elseif modules.food.active and not buffactive[statics.buffs.food] and me.skillup_food[food_kind(skill_to_skillup)].best then
+		local kind = food_kind(skill_to_skillup)
+		local found = me.skillup_food[kind]
+		local food = found.best
 		-- MAKE BEST FOOD AVAILABLE IF INVENTORY IS NOT FULL
-		if not me.inventory_full and me.best_overall_food and me.best_overall_food.en ~= (me.best_inventory_food or {}).en then
-			local food = me.best_overall_food
+		if not me.inventory_full and food.en ~= (found.inventory or {}).en then
 			logger(chat_colors.yellow, '[FOOD MODULE] Moving your ' .. food.bag.en .. '\'s "' .. food.en .. '" to your inventory...')
 			packets.move_item(food.bag.id, food.slot, 1)
-			me.best_inventory_food = {id = food.id, en = food.en}
+			found.inventory = food
 			-- the Windower version slept 0.5s here; schedule the use instead so the move can land first
 			util.schedule(1, util.input, '/item "' .. food.en .. '" <me>')
 			return true
 		end
 		-- NOTIFY IF BEST FOOD UNAVAILABLE
-		if me.best_inventory_food == nil then return false end
-		if me.best_overall_food.en ~= me.best_inventory_food.en then
-			logger(chat_colors.yellow, '[FOOD MODULE] Cannot access your ' .. me.best_overall_food.bag.en .. '\'s "' .. me.best_overall_food.en .. '". (' .. (me.best_overall_food.id-5888)*20 .. '% boost)')
+		if found.inventory == nil then return false end
+		if food.en ~= found.inventory.en then
+			logger(chat_colors.yellow, '[FOOD MODULE] Cannot access your ' .. food.bag.en .. '\'s "' .. food.en .. '". (' .. food.boost .. '% boost)')
 		end
-		logger(chat_colors.grey, '[FOOD MODULE] Using magic skill up food "' .. me.best_inventory_food.en .. '. (' .. (me.best_inventory_food.id-5888)*20 .. '% boost)')
-		util.input('/item "' .. me.best_inventory_food.en .. '" <me>')
+		logger(chat_colors.grey, '[FOOD MODULE] Using ' .. kind .. ' skill up food "' .. found.inventory.en .. '". (' .. found.inventory.boost .. '% boost)')
+		util.input('/item "' .. found.inventory.en .. '" <me>')
 		return true
 	end
 
@@ -1271,8 +1273,19 @@ function handle_command(cmd)
 			elseif me.in_town then
 				logger(chat_colors.yellow, '[NOTICE] Your character can\'t summon trusts due to being in ' .. me.in_town .. '.')
 			end
-		elseif adding and mod.label == 'Food' and not me.has_skillup_food then
-			return logger(chat_colors.red, '[DENIED] No magic skillup food in available bags.')
+		elseif adding and mod.label == 'Food' and not has_session_food() then
+			-- NAME THE FOODS THAT WOULD HELP THIS SESSION
+			local kinds, needed = {}, {}
+			for _, skill_en in ipairs(skills_to_skillup) do kinds[food_kind(skill_en)] = true end
+			if next(kinds) == nil then kinds = {magic = true, combat = true} end
+			for _, kind in ipairs({'combat', 'magic'}) do
+				if kinds[kind] then
+					local names = {}
+					for _, food in ipairs(statics.skillup_foods[kind]) do names[#names+1] = food.en end
+					needed[#needed+1] = kind .. ' (' .. table.concat(names, ', ') .. ')'
+				end
+			end
+			return logger(chat_colors.red, '[DENIED] No skillup food in available bags. Looking for: ' .. table.concat(needed, '; ') .. '.')
 		elseif adding and mod.label == 'Geo-Ref.' and me.in_town then
 			logger(chat_colors.yellow, '[NOTICE] Cannot currently cast Geo-Refresh due to being in ' .. me.in_town .. '.')
 		end

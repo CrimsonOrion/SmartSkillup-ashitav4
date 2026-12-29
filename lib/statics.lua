@@ -52,7 +52,7 @@ statics.modules_order = { -- used to build the modules in a strict order
 statics.module_help = { -- shared by /sms modulehelp and the UI's MODULES popup (job_only: needs a relevant main job)
 	{key = 'mp_limit', name = 'MP Limit',     text = 'Only spells below the current limit will be auto-cast.'},
 	{key = 't_target', name = 'Trust Target', text = 'Ensures a targetable trust is summoned, as their ilvl mob status boosts skillup rate.'},
-	{key = 'food',     name = 'SkillUp Food', text = 'Uses the best magic food available in your inventory, sack, satchel, or case.'},
+	{key = 'food',     name = 'SkillUp Food', text = 'Uses the best skillup food in your inventory, sack, satchel, or case: pitaru for magic skills; Maringna, Montagna, Elshena, or Saltena for ranged skills.'},
 	{key = 'moogle',   name = 'Moogle',       text = 'Summons the "Moogle" trust to utilize its refresh and skillup rate boost.', job_only = true},
 	{key = 'convert',  name = 'Convert',      text = 'Uses convert when MP is below 25%. Requires a cure spell for use in recovering.', job_only = true},
 	{key = 'siphon',   name = 'Elemental Siphon', text = 'Below 50% MP, summons the spirit matching the day, uses Elemental Siphon, then releases it.', job_only = true},
@@ -133,11 +133,19 @@ statics.bags_ordered = { -- used for iterating bags, always processing inventory
 	{id = 7, en = 'Case'},
 }
 
-statics.skillup_foods = { -- magic skillup foods, indexed by potency for ipairs usage
-	{id = 5892, en = 'B.E.W. Pitaru'},  -- 80%
-	{id = 5891, en = 'Seafood Pitaru'}, -- 60%
-	{id = 5890, en = 'Poultry Pitaru'}, -- 40%
-	{id = 5889, en = 'Stuffed Pitaru'}, -- 20%
+statics.skillup_foods = { -- skillup foods by kind, best first for ipairs usage
+	magic = {
+		{id = 5892, en = 'B.E.W. Pitaru',  boost = 80},
+		{id = 5891, en = 'Seafood Pitaru', boost = 60},
+		{id = 5890, en = 'Poultry Pitaru', boost = 40},
+		{id = 5889, en = 'Stuffed Pitaru', boost = 20},
+	},
+	combat = { -- used for ranged skills
+		{id = 5888, en = 'Maringna', boost = 80},
+		{id = 5887, en = 'Montagna', boost = 60},
+		{id = 5886, en = 'Elshena',  boost = 40},
+		{id = 5885, en = 'Saltena',  boost = 20},
+	},
 }
 
 statics.cities = { -- used to detect if the player can currently summon trusts/cast Geo-Refresh
