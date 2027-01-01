@@ -260,6 +260,10 @@ end
 -------------------------------------------------------------------------------------------------------------------
 function ui.render()
 	if settings.ui_hidden or zoning or not sms_ready or main_skills == nil then return end
+	if is_event_happening() or is_interface_hidden() then -- cutscenes, NPC conversations, hidden game interface
+		right_drag = nil
+		return
+	end
 
 	-- SIZES & OFFSETS (the original's scalars; text sizes were points, so x4/3 for pixels)
 	local s = settings.user_ui_scalar

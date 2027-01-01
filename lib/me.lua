@@ -87,6 +87,14 @@ function is_event_happening() -- returns nil if the signature wasn't found
 	return ashita.memory.read_uint8(ptr) == 1
 end
 
+-- True while the game's own interface is hidden (by the player, or by addons such as Balloon during cutscenes)
+local interface_hidden = ashita.memory.find('FFXiMain.dll', 0, '8B4424046A016A0050B9????????E8????????F6D81BC040C3', 0, 0)
+function is_interface_hidden()
+	if interface_hidden == 0 then return false end
+	local ptr = ashita.memory.read_uint32(interface_hidden + 10)
+	return ptr ~= 0 and ashita.memory.read_uint8(ptr + 0xB4) == 1
+end
+
 
 
 -------------------------------------------------------------------------------------------------------------------

@@ -41,7 +41,7 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
     - **Radial Arcana** (automatic): used below 60% MP with a luopan out, on GEO 75+ with the merit.
 
 ## Differences from the Windower version
-- **UI** recreated in ImGui using the original button images and layout. As before, right-drag to move it and scroll to zoom; `uiscale`, `uipos`, `uihide`/`uishow`, and `uidefaults` still work. Text uses Arial Bold Italic from your Windows fonts, falling back to ImGui's default font if it's missing.
+- **UI** recreated in ImGui using the original button images and layout. As before, right-drag to move it and scroll to zoom; `uiscale`, `uipos`, `uihide`/`uishow`, and `uidefaults` still work. Text uses Arial Bold Italic from your Windows fonts, falling back to ImGui's default font if it's missing. The UI hides itself during cutscenes and NPC conversations, and while the game's interface is hidden.
 - **Commands** use `/sms` in place of `//sms`. `/sms debug off` turns off all debug modes.
 - **Skill levels** are read from game memory, so no skill-data requests or initialization retries are needed.
 - **Windower events** (buff gain/loss, status, job, level, zone, item moves, newly learned spells) are replaced by per-frame and periodic checks of game state.
