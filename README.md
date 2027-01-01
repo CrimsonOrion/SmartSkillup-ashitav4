@@ -10,7 +10,7 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 5. For more help, click **HELP** or type `/sms help` in game.
 
 ## Disclaimer
-1. SmartSkillup is a bot, though without the potential to impede other players (_aside from a few edge cases_), nor can it affect the gil economy.
+1. SmartSkillup is a bot, though without the potential to impede other players (_aside from a few edge cases_), nor can it affect the gil economy (crafting aside: it uses up materials and makes items).
 2. Though it is fairly harmless, please do not use SmartSkillup on servers where it is against the rules.
 
 ## Why SmartSkillup?
@@ -25,10 +25,11 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 5. **Ranged skills** (new in the Ashita port). Archery, Marksmanship, and Throwing loop `/ra` on your target (`<t>`, then `<bt>`) with whatever ranged weapon and ammo you have equipped. You pick the target and swap weapons yourself. It won't fire rare or unstackable ammo, and pauses after 10 attempts in a row that fail to start.
 6. **Too-low mob warnings** (new in the Ashita port). A mob raises a skill up to your job's cap for that skill 7 levels above the mob (measured on Lv. 28-33 mobs; it may differ much higher or lower). SmartSkillup checks each new mob once with `/check` and warns you in chat, and with a yellow `!` on the skill's button, when it can't raise your skill further. It never stops the session. `/sms mobcheck` turns it off.
 7. **Multiple skills per session.** You can mix self-targeted and enemy-targeted skills in one session.
-8. **Modules** add extra logic:
+8. **Crafting** (new in the Ashita port). Do one synth by hand, then `/sms craft 24` (or **START** in the window) repeats it up to 24 times with the game's `/lastsynth`, waiting for each result. It stops at your limit, when ingredients or inventory space run out, at your guild rank's cap, after 5 breaks in a row, and when the recipe can no longer raise your skill. `/sms craft support` makes it craft only while you have synthesis support from the guild, and wait when it wears off. If the `xitools` addon is installed, its recipe list is used to look up recipe caps.
+9. **Modules** add extra logic:
     - **MP Limit:** only spells at or below the current limit are cast.
     - **Trust Target:** keeps a targetable trust summoned, since their ilvl boosts skillup rate.
-    - **SkillUp Food:** uses the best skillup food in your inventory, satchel, sack, or case, moving it into your inventory if needed. Pitaru for magic skills; Maringna, Montagna, Elshena, or Saltena for ranged skills.
+    - **SkillUp Food:** uses the best skillup food in your inventory, satchel, sack, or case, moving it into your inventory if needed. Pitaru for magic skills; Maringna, Montagna, Elshena, or Saltena for ranged skills; macarons while crafting.
     - **Moogle:** summons the Moogle trust for its refresh and skillup rate boost.
     - **Convert:** uses Convert when MP is below 25%.
     - **Elemental Siphon** (new in the Ashita port): below 50% MP, summons the spirit matching the day, uses Elemental Siphon, then releases it. When skilling Summoning Magic, it reuses the spirits the skillup loop summons.
@@ -50,6 +51,7 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 - **Fixed:** trust summons now target `<me>`; avatars are released with `/pet "Release" <me>`; party targets use `<pN>`; the Erratic Flutter typo; Refresh/Haste spell priority; NPC pauses no longer get stuck after menus that skip the unlock packet (e.g. Moogle job change).
 
 ## Not yet verified in game
+- Crafting only with synthesis support (`/sms craft support`)
 - BLU set-spell filtering (memory signature borrowed from Ashita's `blusets`)
 - Geo-Refresh colure buff id (541)
 

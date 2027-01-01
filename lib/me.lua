@@ -195,11 +195,20 @@ function food_kind(skill_en)
 	return (main_skills[skill_en] or {}).ranged and 'combat' or 'magic'
 end
 
--- Is there food for any skill in the session? (for any skill at all while the session is empty)
+-- The kinds of food the current activity can use: {magic = true, ...}. Every kind while nothing is going on.
+function session_food_kinds()
+	if craft.running then return {craft = true} end
+	local kinds = {}
+	for _, skill_en in ipairs(skills_to_skillup) do kinds[food_kind(skill_en)] = true end
+	if next(kinds) == nil then
+		for kind in pairs(statics.skillup_foods) do kinds[kind] = true end
+	end
+	return kinds
+end
+
 function has_session_food()
-	if #skills_to_skillup == 0 then return me.skillup_food.magic.best ~= nil or me.skillup_food.combat.best ~= nil end
-	for _, skill_en in ipairs(skills_to_skillup) do
-		if me.skillup_food[food_kind(skill_en)].best then return true end
+	for kind in pairs(session_food_kinds()) do
+		if me.skillup_food[kind].best then return true end
 	end
 	return false
 end
@@ -233,7 +242,7 @@ function update_me_food_locations(immediate, item_used)
 	-- FIND THE BEST FOOD OF EACH KIND: ANYWHERE (best), AND IN THE INVENTORY (inventory)
 	logger(chat_colors.purple, '[FOOD LOCATION UPDATE] Rebuilding food locations' .. (item_used and ' due to "' .. item_used.en .. '" usage' or '') .. '...', true)
 	local inv = mm:GetInventory()
-	me.skillup_food = {magic = {}, combat = {}}
+	me.skillup_food = {magic = {}, combat = {}, craft = {}}
 	me.inventory_full = inv:GetContainerCount(0) >= inv:GetContainerCountMax(0) -- cache to reduce use_module's processing
 	for _, bag in ipairs(statics.bags_ordered) do -- inventory first, so it wins ties
 		for slot = 1, inv:GetContainerCountMax(bag.id) do -- a max of 0 means the bag is not enabled

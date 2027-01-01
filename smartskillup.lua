@@ -28,7 +28,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.]]
 
 addon.name    = 'smartskillup'
 addon.author  = 'CrimsonOrion(Ashita v4 port) (Based on RolandJ Windower addon)'
-addon.version = '0.0.8-ashitaV4'
+addon.version = '0.0.9-ashitaV4'
 addon.desc    = 'Automatically skills up magic using your known, castable, weighted spells.'
 addon.link    = 'https://github.com/CrimsonOrion/SmartSkillup-ashitav4'
 
@@ -58,6 +58,7 @@ if not targets_ok then -- the lib errors if its memory signatures fail; keep <t>
 	}
 end
 local time_ok, timelib = pcall(require, 'ffxi.time') -- errors if its memory signatures fail; Siphon then skips day matching
+craft = require('lib.craft')
 require('lib.helpers')
 require('lib.me')
 
@@ -73,6 +74,8 @@ defaults = T{
 	},
 	ui_hidden = false,
 	mob_check = true,
+	craft_limit = 12,
+	craft_support = false,
 }
 settings = settings_lib.load(defaults)
 
@@ -309,6 +312,30 @@ local function siphon_step()
 	return false
 end
 
+-- SKILL UP FOOD MODULE: eat the best food of a kind, if the module is on and no food is active. Returns true if it's acting.
+function use_food(kind)
+	if not modules.food.active or buffactive[statics.buffs.food] or not me.skillup_food[kind].best then return false end
+	local found = me.skillup_food[kind]
+	local food = found.best
+	-- MAKE BEST FOOD AVAILABLE IF INVENTORY IS NOT FULL
+	if not me.inventory_full and food.en ~= (found.inventory or {}).en then
+		logger(chat_colors.yellow, '[FOOD MODULE] Moving your ' .. food.bag.en .. '\'s "' .. food.en .. '" to your inventory...')
+		packets.move_item(food.bag.id, food.slot, 1)
+		found.inventory = food
+		-- the Windower version slept 0.5s here; schedule the use instead so the move can land first
+		util.schedule(1, util.input, '/item "' .. food.en .. '" <me>')
+		return true
+	end
+	-- NOTIFY IF BEST FOOD UNAVAILABLE
+	if found.inventory == nil then return false end
+	if food.en ~= found.inventory.en then
+		logger(chat_colors.yellow, '[FOOD MODULE] Cannot access your ' .. food.bag.en .. '\'s "' .. food.en .. '". (' .. food.boost .. '% boost)')
+	end
+	logger(chat_colors.grey, '[FOOD MODULE] Using ' .. kind .. ' skill up food "' .. found.inventory.en .. '". (' .. found.inventory.boost .. '% boost)')
+	util.input('/item "' .. found.inventory.en .. '" <me>')
+	return true
+end
+
 function use_module()
 	local party_has = function(name) return util.contains(me.party or {}, name) end
 
@@ -431,26 +458,7 @@ function use_module()
 		end
 
 	-- SKILL UP FOOD MODULE
-	elseif modules.food.active and not buffactive[statics.buffs.food] and me.skillup_food[food_kind(skill_to_skillup)].best then
-		local kind = food_kind(skill_to_skillup)
-		local found = me.skillup_food[kind]
-		local food = found.best
-		-- MAKE BEST FOOD AVAILABLE IF INVENTORY IS NOT FULL
-		if not me.inventory_full and food.en ~= (found.inventory or {}).en then
-			logger(chat_colors.yellow, '[FOOD MODULE] Moving your ' .. food.bag.en .. '\'s "' .. food.en .. '" to your inventory...')
-			packets.move_item(food.bag.id, food.slot, 1)
-			found.inventory = food
-			-- the Windower version slept 0.5s here; schedule the use instead so the move can land first
-			util.schedule(1, util.input, '/item "' .. food.en .. '" <me>')
-			return true
-		end
-		-- NOTIFY IF BEST FOOD UNAVAILABLE
-		if found.inventory == nil then return false end
-		if food.en ~= found.inventory.en then
-			logger(chat_colors.yellow, '[FOOD MODULE] Cannot access your ' .. food.bag.en .. '\'s "' .. food.en .. '". (' .. food.boost .. '% boost)')
-		end
-		logger(chat_colors.grey, '[FOOD MODULE] Using ' .. kind .. ' skill up food "' .. found.inventory.en .. '". (' .. found.inventory.boost .. '% boost)')
-		util.input('/item "' .. found.inventory.en .. '" <me>')
+	elseif use_food(food_kind(skill_to_skillup)) then
 		return true
 	end
 
@@ -933,6 +941,11 @@ function process_action_message_packet(packet) -- https://github.com/Windower/Lu
 	-- /CHECK RESULTS (seen even though the checker addon blocks them from chat)
 	if packet.message == 249 or (packet.message >= 170 and packet.message <= 178) then return process_check(packet) end
 
+	-- CRAFT SKILLUP (skill ids 49-56)
+	if packet.message == 38 and packet.target == me.id and packet.param_1 > 48 and packet.param_1 < 57 then
+		return craft.on_skillup(packet.param_1 - 48, packet.param_2 / 10)
+	end
+
 	if packet.actor ~= me.id then return end
 
 	-- UNABLE TO CAST
@@ -959,6 +972,10 @@ ashita.events.register('packet_out', 'sms_packet_out', function(e)
 	if e.id == 0x015 then
 		update_me_coords(packets.parse_position(e.data_modified))
 
+	-- PLAYER STARTED A SYNTH
+	elseif e.id == 0x096 then
+		craft.on_start(packets.parse_synth_start(e.data_modified))
+
 	-- PLAYER CHANGED SET BLU SPELLS
 	elseif e.id == 0x102 then
 		util.cancel(threads.update_me_blu_spells) -- avoid processing spammed packets
@@ -978,6 +995,7 @@ ashita.events.register('packet_in', 'sms_packet_in', function(e)
 	if e.id == 0x00B then
 		ui.show_primitives(false)
 		forget_mobs()
+		craft.stop('You zoned.')
 		if sms_ready then pause_event('Zoning') end
 		return
 
@@ -1002,6 +1020,10 @@ ashita.events.register('packet_in', 'sms_packet_in', function(e)
 	-- ACTION MESSAGES
 	elseif e.id == 0x029 then
 		process_action_message_packet(packets.parse_action_message(e.data_modified))
+
+	-- SYNTH RESULT
+	elseif e.id == 0x06F then
+		craft.on_result(packets.parse_synth_result(e.data_modified))
 
 	-- WIDESCAN RESULTS (mob levels)
 	elseif e.id == 0x0F4 then
@@ -1058,6 +1080,10 @@ ashita.events.register('d3d_present', 'sms_present', function()
 	util.process_timers()
 	local ok, err = pcall(poll_state)
 	if not ok then logger(chat_colors.red, '[ERROR] ' .. tostring(err)) end
+	if sms_ready then
+		local craft_ok, craft_err = pcall(craft.tick)
+		if not craft_ok then craft.stop('Something went wrong: ' .. tostring(craft_err), chat_colors.red) end
+	end
 	ui.render()
 end)
 
@@ -1150,6 +1176,7 @@ function handle_command(cmd)
 			if not silent then return logger(chat_colors.green, '[SUCCESS] Removed "' .. main_skill.en .. '" from your skillup list.') end
 		end
 	elseif util.contains({'on', 'go', 'start', 'begin', 'commence'}, sub) then
+		if craft.running then return logger(chat_colors.red, '[DENIED] Stop crafting first (/sms craft stop).') end
 		begin_loop('SMS GO', true)
 	elseif util.contains({'off', 'come', 'stop', 'finish', 'complete'}, sub) then
 		-- PROCESS EXIT SCENARIO
@@ -1190,6 +1217,27 @@ function handle_command(cmd)
 	elseif sub == 'autoshutdown' then
 		auto_shutdown = not auto_shutdown
 		logger(chat_colors.yellow, '[AUTO-SHUTDOWN] Feature has been ' .. (auto_shutdown and 'activated; will /shutdown when last skill is capped' or 'deactivated') .. '.')
+	elseif sub == 'craft' then -- "/sms craft 24", "/sms craft start", "/sms craft stop", "/sms craft support"
+		local option = cmd[2] and cmd[2]:lower()
+		local limit = tonumber(option)
+		if limit then
+			limit = math.floor(limit)
+			if limit < 1 or limit > 999 then return logger(chat_colors.red, '[DENIED] Please give a number of synths from 1 to 999.') end
+			settings.craft_limit = limit
+			save_settings()
+			craft.start(limit)
+		elseif option == 'start' then
+			craft.start(settings.craft_limit or 12)
+		elseif option == 'stop' then
+			if not craft.running then return logger(chat_colors.red, '[DENIED] Not crafting.') end
+			craft.stop('Stopped by you.')
+		elseif option == 'support' then
+			settings.craft_support = not settings.craft_support
+			save_settings()
+			logger(chat_colors.yellow, '[CRAFT] ' .. (settings.craft_support and 'Will only craft with synthesis support, and wait when it wears off.' or 'Will craft with or without synthesis support.'))
+		else
+			logger(chat_colors.grey, '[CRAFT] Do one synth by hand, then "/sms craft 24" repeats it 24 times. Also: "/sms craft stop", and "/sms craft support" to only craft with synthesis support (now ' .. (settings.craft_support and 'on' or 'off') .. ').')
+		end
 	elseif sub == 'mobcheck' then
 		settings.mob_check = settings.mob_check == false
 		save_settings()
@@ -1275,10 +1323,8 @@ function handle_command(cmd)
 			end
 		elseif adding and mod.label == 'Food' and not has_session_food() then
 			-- NAME THE FOODS THAT WOULD HELP THIS SESSION
-			local kinds, needed = {}, {}
-			for _, skill_en in ipairs(skills_to_skillup) do kinds[food_kind(skill_en)] = true end
-			if next(kinds) == nil then kinds = {magic = true, combat = true} end
-			for _, kind in ipairs({'combat', 'magic'}) do
+			local kinds, needed = session_food_kinds(), {}
+			for _, kind in ipairs({'combat', 'magic', 'craft'}) do
 				if kinds[kind] then
 					local names = {}
 					for _, food in ipairs(statics.skillup_foods[kind]) do names[#names+1] = food.en end

@@ -279,7 +279,8 @@ function ui.render()
 	local rows_h = math.max(1, #names) * (H + GAP)
 	local side_h = #mods * (SH + GAP) + ((modules and modules.mp_limit.active) and small * 1.15 + 2 * s or 0)
 	local width = #mods > 0 and (210 * s + SW + 4 * s) or (W + 4 * s)
-	local height = HEADER + math.max(rows_h, side_h) + FOOTER
+	local show_craft = craft.recipe ~= nil -- after the first synth done by hand
+	local height = HEADER + math.max(rows_h, side_h) + FOOTER + (show_craft and FOOTER or 0)
 
 	-- WINDOW (transparent; everything is drawn through the draw list)
 	imgui.SetNextWindowPos({settings.top_left.x, settings.top_left.y}, (ui.force_pos or right_drag) and ImGuiCond_Always or ImGuiCond_FirstUseEver)
@@ -365,6 +366,28 @@ function ui.render()
 		if job_x - 4 * s - text_size(small, mj_label) < shutdown_end + 8 * s then mj_label = 'MAIN JOB:' end -- no room: shorten
 		draw_text(dl, job_x, fy, small, colors.orange, job)
 		draw_text(dl, job_x - 4 * s - text_size(small, mj_label), fy, small, colors.white, mj_label)
+
+		-- CRAFTING ROW: <craft> <level> <progress> on the left; SUPPORT and START/STOP right-aligned
+		if show_craft then
+			local cy = fy + FOOTER
+			local level, craft_capped = craft.skill()
+			local label = (craft.skill_name() or 'Crafting'):upper() .. (level and ' ' .. level or '')
+			draw_text(dl, ox + 4 * s, cy, small, craft_capped and colors.blue or colors.white, label)
+			local action = craft.running and 'STOP' or 'START'
+			local action_x = ox + width - 4 * s - text_size(small, action)
+			local support_x = action_x - 9 * s - text_size(small, 'SUPPORT')
+			if text_button(dl, '##sms_craft_action', action_x, cy, small, craft.running and colors.orange or colors.white, action, s) then
+				handle_command({'craft', action:lower()})
+			end
+			if text_button(dl, '##sms_craft_support', support_x, cy, small, settings.craft_support and colors.orange or colors.grey, 'SUPPORT', s) then
+				handle_command({'craft', 'support'})
+			end
+			local progress = craft.running and craft.done .. '/' .. craft.limit or 'x' .. (settings.craft_limit or 12)
+			local progress_x = ox + 4 * s + text_size(small, label) + 9 * s
+			if progress_x + text_size(small, progress) < support_x - 4 * s then -- skip it if there's no room
+				draw_text(dl, progress_x, cy, small, colors.yellow, progress)
+			end
+		end
 
 		-- MODULES SIDECAR
 		local sx = ox + 210 * s

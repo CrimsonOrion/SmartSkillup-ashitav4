@@ -52,7 +52,7 @@ statics.modules_order = { -- used to build the modules in a strict order
 statics.module_help = { -- shared by /sms modulehelp and the UI's MODULES popup (job_only: needs a relevant main job)
 	{key = 'mp_limit', name = 'MP Limit',     text = 'Only spells below the current limit will be auto-cast.'},
 	{key = 't_target', name = 'Trust Target', text = 'Ensures a targetable trust is summoned, as their ilvl mob status boosts skillup rate.'},
-	{key = 'food',     name = 'SkillUp Food', text = 'Uses the best skillup food in your inventory, sack, satchel, or case: pitaru for magic skills; Maringna, Montagna, Elshena, or Saltena for ranged skills.'},
+	{key = 'food',     name = 'SkillUp Food', text = 'Uses the best skillup food in your inventory, sack, satchel, or case: pitaru for magic skills; Maringna, Montagna, Elshena, or Saltena for ranged skills; macarons while crafting.'},
 	{key = 'moogle',   name = 'Moogle',       text = 'Summons the "Moogle" trust to utilize its refresh and skillup rate boost.', job_only = true},
 	{key = 'convert',  name = 'Convert',      text = 'Uses convert when MP is below 25%. Requires a cure spell for use in recovering.', job_only = true},
 	{key = 'siphon',   name = 'Elemental Siphon', text = 'Below 50% MP, summons the spirit matching the day, uses Elemental Siphon, then releases it.', job_only = true},
@@ -78,6 +78,9 @@ statics.command_help = { -- shared by /sms help and the UI's HELP popup
 		{'delskill',     'Removes the given skill from the current skillup session.'},
 		{'togskill',     'Adds/removes, if applicable, the given skill from the current skillup session.'},
 		{'spellreport',  'Prints the spells SmartSkillup will use. Do "/sms spellreport weighted" to see the spell weights!'},
+	}},
+	{section = 'Crafting', commands = {
+		{'craft',        'Repeats your last hand-made synth: "craft 24" makes up to 24. Also "craft stop", and "craft support" to only craft with synthesis support.'},
 	}},
 	{section = 'Modules', commands = {
 		{'addmodule',    'Turns on the selected module. (Modules are additional misc skillup logic.)'},
@@ -145,6 +148,12 @@ statics.skillup_foods = { -- skillup foods by kind, best first for ipairs usage
 		{id = 5887, en = 'Montagna', boost = 60},
 		{id = 5886, en = 'Elshena',  boost = 40},
 		{id = 5885, en = 'Saltena',  boost = 20},
+	},
+	craft = { -- these raise the success rate by the same amount
+		{id = 5781, en = 'Kitron Macaron', boost = 7},
+		{id = 6065, en = 'Tiny Macaron',   boost = 5},
+		{id = 5780, en = 'Coffee Macaron', boost = 5},
+		{id = 5779, en = 'Cherry Macaron', boost = 3},
 	},
 }
 

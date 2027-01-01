@@ -50,6 +50,25 @@ end
 
 
 -------------------------------------------------------------------------------------------------------------------
+-- Synthesis: outgoing 0x096 (crystal id, {ingredient ids}) and incoming 0x06F (result, quality, main craft id)
+-------------------------------------------------------------------------------------------------------------------
+function packets.parse_synth_start(data)
+	local items = {}
+	for i = 0, struct.unpack('B', data, 0x09 + 1) - 1 do
+		local id = struct.unpack('H', data, 0x0A + i * 2 + 1)
+		if id ~= 0 then items[#items+1] = id end
+	end
+	return struct.unpack('H', data, 0x06 + 1), items
+end
+
+function packets.parse_synth_result(data)
+	local skill_id = bit.band(struct.unpack('B', data, 0x1A + 1), 63) -- 49-56
+	return struct.unpack('B', data, 0x04 + 1), struct.unpack('b', data, 0x05 + 1), skill_id - 48
+end
+
+
+
+-------------------------------------------------------------------------------------------------------------------
 -- Incoming 0x0F4: Widescan entry (target index, level)
 -------------------------------------------------------------------------------------------------------------------
 function packets.parse_widescan(data)
