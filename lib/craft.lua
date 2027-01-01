@@ -18,14 +18,16 @@ local DELAY = 3 -- secs between being free again after a synth and starting the 
 local START_TIMEOUT, START_TRIES = 6, 3 -- secs to wait for a /lastsynth to start, and how often to try
 local RESULT_TIMEOUT = 60 -- secs to wait for a started synth's result
 local FOOD_WAIT, FOOD_TRIES = 8, 3 -- secs to give a food to be eaten, and how often to try before crafting without it
-local AFTER_FOOD = 6 -- secs after eating before the game allows a synth (2 was refused: "You must wait longer")
+local CLUSTER = 8 -- item id of each crystal's cluster: crystal id + 8 (Ice Crystal 4097, Ice Cluster 4105); only for ids 4096-4103
+local CLUSTER_WAIT, CLUSTER_TRIES = 8, 3 -- secs to give a cluster to open, and how often to try before stopping
+local AFTER_ITEM = 6 -- secs after eating or opening a cluster before the game allows a synth (2 was refused: "You must wait longer")
 local MAX_REFUSALS = 3 -- stop after this many refused synths in a row
 local MAX_BREAKS = 5 -- stop after this many breaks in a row
 local MAX_DRY = 30 -- stop after this many synths in a row without a skillup
 local SKILLUP_RANGE = 11 -- a recipe can still raise a skill up to this far above the recipe's cap
 
 local state, state_at = 'idle', 0 -- idle > ready > sent > synth > ready...
-local tries, breaks, dry, made, hq, broke, gained, waiting, food_at, food_tries, refusals
+local tries, breaks, dry, made, hq, broke, gained, waiting, food_at, food_tries, refusals, cluster_at, cluster_tries, item_at
 local function set_state(s) state, state_at = s, util.now() end
 
 
@@ -88,6 +90,22 @@ function craft.stop(reason, color)
 	logger(chat_colors.grey, '[CRAFT REPORT] ' .. craft.done .. ' synths: ' .. made .. ' made (' .. hq .. ' HQ), ' .. broke .. ' broken. Skill gained: ' .. (#gains > 0 and table.concat(gains, ', ') or 'none') .. '.')
 end
 
+-- What's in the inventory: {[item id] = count}
+local function inventory()
+	local inv, have = mm:GetInventory(), {}
+	for slot = 1, inv:GetContainerCountMax(0) do
+		local item = inv:GetContainerItem(0, slot)
+		if item ~= nil and item.Id ~= 0 then have[item.Id] = (have[item.Id] or 0) + item.Count end
+	end
+	return have
+end
+
+-- The id of the cluster that gives this crystal, if there's one in the inventory
+local function cluster_for(crystal, have)
+	if crystal < 4096 or crystal > 4103 or (have[crystal + CLUSTER] or 0) < 1 then return nil end
+	return crystal + CLUSTER
+end
+
 -- A reason to stop, or nil if another synth makes sense
 local function stop_reason()
 	local recipe = craft.recipe
@@ -101,13 +119,9 @@ local function stop_reason()
 		return 'This recipe (cap ' .. recipe.cap .. ') can no longer raise ' .. craft.skill_name() .. ' (' .. level .. '). Pick a harder one.'
 	end
 
-	local inv, have = mm:GetInventory(), {}
-	for slot = 1, inv:GetContainerCountMax(0) do
-		local item = inv:GetContainerItem(0, slot)
-		if item ~= nil and item.Id ~= 0 then have[item.Id] = (have[item.Id] or 0) + item.Count end
-	end
+	local inv, have = mm:GetInventory(), inventory()
 	local missing = {}
-	if (have[recipe.crystal] or 0) < 1 then missing[1] = item_name(recipe.crystal) end
+	if (have[recipe.crystal] or 0) < 1 and not cluster_for(recipe.crystal, have) then missing[1] = item_name(recipe.crystal) end
 	for id, count in pairs(recipe.ingredients) do
 		if (have[id] or 0) < count + (id == recipe.crystal and 1 or 0) then missing[#missing+1] = item_name(id) end
 	end
@@ -121,7 +135,7 @@ function craft.start(limit)
 	if not craft.recipe then return logger(chat_colors.red, '[DENIED] Do one synth by hand first, so there is a recipe to repeat.') end
 	craft.limit, craft.done = limit, 0
 	tries, breaks, dry, made, hq, broke, gained, waiting = 0, 0, 0, 0, 0, 0, {}, nil
-	food_at, food_tries, refusals = 0, 0, 0
+	food_at, food_tries, refusals, cluster_at, cluster_tries, item_at = 0, 0, 0, 0, 0, 0
 	local reason = stop_reason()
 	if reason then return logger(chat_colors.red, '[DENIED] ' .. reason) end
 	craft.running = true
@@ -156,12 +170,26 @@ function craft.tick()
 		end
 		waiting = nil
 
+		-- OPEN A CLUSTER IF THE CRYSTALS RAN OUT
+		local have = inventory()
+		if (have[craft.recipe.crystal] or 0) < 1 then
+			if cluster_tries > 0 and util.now() - cluster_at < CLUSTER_WAIT then return end -- still opening
+			if cluster_tries >= CLUSTER_TRIES then return craft.stop('Could not open your cluster after ' .. cluster_tries .. ' tries.') end
+			local cluster = item_name(cluster_for(craft.recipe.crystal, have))
+			cluster_at, cluster_tries = util.now(), cluster_tries + 1
+			logger(chat_colors.grey, '[CRAFT] Out of crystals. Opening your "' .. cluster .. '"...')
+			return util.input('/item "' .. cluster .. '" <me>')
+		elseif cluster_tries > 0 then -- just opened
+			cluster_tries, item_at = 0, util.now()
+		end
+		if util.now() - item_at < AFTER_ITEM then return end
+
 		-- EAT A MACARON IF THE FOOD MODULE IS ON
 		if buffactive[statics.buffs.food] then
 			if food_tries > 0 then -- just eaten
-				food_tries, food_at = 0, util.now()
+				food_tries, item_at = 0, util.now()
+				return
 			end
-			if util.now() - food_at < AFTER_FOOD then return end
 		elseif food_tries > 0 and util.now() - food_at < FOOD_WAIT then
 			return -- still eating
 		elseif food_tries < FOOD_TRIES and use_food('craft') then
