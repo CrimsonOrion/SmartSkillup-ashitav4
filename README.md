@@ -51,7 +51,6 @@ An Ashita v4 port of RolandJ's Windower addon [SmartSkillup](https://github.com/
 - **Fixed:** trust summons now target `<me>`; avatars are released with `/pet "Release" <me>`; party targets use `<pN>`; the Erratic Flutter typo; Refresh/Haste spell priority; NPC pauses no longer get stuck after menus that skip the unlock packet (e.g. Moogle job change).
 
 ## Not yet verified in game
-- Crafting only with synthesis support (`/sms craft support`)
 - BLU set-spell filtering (memory signature borrowed from Ashita's `blusets`)
 - Geo-Refresh colure buff id (541)
 
